@@ -1,6 +1,6 @@
 // API Service — calls real backend endpoints per api_documentation.md
 
-const BASE_URL = '/api';
+const BASE_URL = 'https://egydev-api.egydev.workers.dev/api';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 export interface User {
@@ -34,6 +34,27 @@ export interface Product {
 export interface Category {
   _id: string;
   categorieName: string;
+}
+
+export interface Brand {
+  _id: string;
+  brandName: string;
+  description?: string;
+}
+
+export interface Testimonial {
+  _id: string;
+  user: User | string;
+  message: string;
+  rating: number;
+  isAccepted: boolean;
+  createdAt: string;
+}
+
+export interface Wishlist {
+  _id: string;
+  user: string;
+  products: Product[];
 }
 
 export interface Team {
@@ -79,10 +100,9 @@ export interface Order {
   createdAt: string;
 }
 
-// ─── Fetch wrapper (HttpOnly Cookie auth) ────────────────────────────────────
-// The JWT is stored in an HttpOnly cookie set by the backend on login.
-// JavaScript cannot read or write this cookie — the browser sends it automatically.
-// Every request MUST include `credentials: 'include'` so the browser attaches the cookie.
+// ─── Fetch wrapper (Bearer Token auth) ───────────────────────────────────────
+// The JWT is stored in localStorage after login.
+// Every request attaches it as an Authorization: Bearer header.
 async function request<T>(
   url: string,
   options: RequestInit = {},
@@ -90,6 +110,12 @@ async function request<T>(
   const headers: Record<string, string> = {
     ...(options.headers as Record<string, string> || {}),
   };
+
+  // Attach Bearer token if available
+  const token = localStorage.getItem('token');
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
 
   // Only set Content-Type for non-FormData bodies
   if (options.body && !(options.body instanceof FormData)) {
@@ -99,7 +125,6 @@ async function request<T>(
   const res = await fetch(`${BASE_URL}${url}`, {
     ...options,
     headers,
-    credentials: 'include', // ← required: browser sends the HttpOnly cookie automatically
   });
 
   const data = await res.json().catch(() => ({}));
@@ -119,21 +144,26 @@ export const api = {
   // ═══════════════════════════════════════════════════════════════════════════
   auth: {
     async login(email: string, password: string) {
-      // Token is set by the backend via Set-Cookie header (HttpOnly).
-      // The JSON response does NOT contain the token — do not look for data.token.
-      const data = await request<{ message: string }>('/auth/login', {
+      const data = await request<{ message: string; token: string; user: User }>('/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email, password }),
       });
+      // Store token in localStorage for subsequent requests
+      if (data.token) {
+        localStorage.setItem('token', data.token);
+      }
       return data;
     },
 
     async verifyOtp(email: string, otp: string) {
-      // Backend sets the HttpOnly cookie on successful OTP verification.
-      const data = await request<{ message: string; user: User }>('/auth/verify-otp', {
+      const data = await request<{ message: string; token: string; user: User }>('/auth/verify-otp', {
         method: 'POST',
         body: JSON.stringify({ email, otp }),
       });
+      // Store token in localStorage for subsequent requests
+      if (data.token) {
+        localStorage.setItem('token', data.token);
+      }
       return data;
     },
 
@@ -182,9 +212,9 @@ export const api = {
     },
 
     async logout() {
-      // HttpOnly cookies cannot be deleted by JavaScript.
-      // We must call the backend so it clears the cookie via Set-Cookie.
-      await request<{ message: string }>('/auth/logout', { method: 'POST' });
+      localStorage.removeItem('token');
+      // Also try to clear the backend cookie if possible
+      try { await request<{ message: string }>('/auth/logout', { method: 'POST' }); } catch {}
     },
   },
 
@@ -242,6 +272,37 @@ export const api = {
         body: JSON.stringify({ variants }),
       });
     },
+
+    async create(productData: any, files?: File[]) {
+      const form = new FormData();
+      Object.entries(productData).forEach(([k, v]) => {
+        if (typeof v === 'object' && v !== null) {
+          form.append(k, JSON.stringify(v));
+        } else if (v !== undefined) {
+          form.append(k, String(v));
+        }
+      });
+      if (files) {
+        files.forEach(file => form.append('images', file));
+      }
+      return request<{ message: string; data: Product }>('/product', {
+        method: 'POST',
+        body: form,
+      });
+    },
+
+    async update(id: string, productData: any) {
+      return request<{ message: string; data: Product }>(`/product/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(productData),
+      });
+    },
+
+    async delete(id: string) {
+      return request<{ message: string }>(`/product/${id}`, {
+        method: 'DELETE',
+      });
+    },
   },
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -250,6 +311,26 @@ export const api = {
   categories: {
     async getAll() {
       return request<{ message: string; data: Category[] }>('/categories');
+    },
+    async getById(id: string) {
+      return request<{ message: string; data: Category }>(`/categories/${id}`);
+    },
+    async create(categorieName: string, parent?: string) {
+      return request<{ message: string; data: Category }>('/categories', {
+        method: 'POST',
+        body: JSON.stringify({ categorieName, parent }),
+      });
+    },
+    async update(id: string, categorieName: string, parent?: string) {
+      return request<{ message: string; data: Category }>(`/categories/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ categorieName, parent }),
+      });
+    },
+    async delete(id: string) {
+      return request<{ message: string }>(`/categories/${id}`, {
+        method: 'DELETE',
+      });
     },
   },
 
@@ -264,6 +345,33 @@ export const api = {
     async getById(id: string) {
       return request<{ message: string; data: Team }>(`/teams/${id}`);
     },
+    async create(teamName: string, country?: string, sport?: string, logoFile?: File) {
+      const form = new FormData();
+      form.append('teamName', teamName);
+      if (country) form.append('country', country);
+      if (sport) form.append('sport', sport);
+      if (logoFile) form.append('logo', logoFile);
+      return request<{ message: string; data: Team }>('/teams', {
+        method: 'POST',
+        body: form,
+      });
+    },
+    async update(id: string, teamData: Partial<{ teamName: string; country: string; sport: string }>, logoFile?: File) {
+      const form = new FormData();
+      Object.entries(teamData).forEach(([k, v]) => {
+        if (v !== undefined) form.append(k, String(v));
+      });
+      if (logoFile) form.append('logo', logoFile);
+      return request<{ message: string; data: Team }>(`/teams/${id}`, {
+        method: 'PUT',
+        body: form,
+      });
+    },
+    async delete(id: string) {
+      return request<{ message: string }>(`/teams/${id}`, {
+        method: 'DELETE',
+      });
+    },
   },
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -272,6 +380,26 @@ export const api = {
   subcategories: {
     async getAll() {
       return request<{ message: string; data: Array<{ _id: string; subcategorieName: string; categorie?: { _id: string; categorieName: string } }> }>('/subcategorie');
+    },
+    async getById(id: string) {
+      return request<{ message: string; data: any }>(`/subcategorie/${id}`);
+    },
+    async create(subcategorieName: string, categorieName: string) {
+      return request<{ message: string; data: any }>('/subcategorie', {
+        method: 'POST',
+        body: JSON.stringify({ subcategorieName, categorieName }),
+      });
+    },
+    async update(id: string, subcategorieName: string, categorieName: string) {
+      return request<{ message: string; data: any }>(`/subcategorie/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ subcategorieName, categorieName }),
+      });
+    },
+    async delete(id: string) {
+      return request<{ message: string }>(`/subcategorie/${id}`, {
+        method: 'DELETE',
+      });
     },
   },
 
@@ -364,6 +492,96 @@ export const api = {
       return request<{ message: string; checkoutUrl: string; intentionId: string }>(`/payment/retry/${orderId}`, {
         method: 'POST',
       });
+    },
+  },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 8. Brands (/api/brand)
+  // ═══════════════════════════════════════════════════════════════════════════
+  brand: {
+    async getAll() {
+      return request<{ message: string; data: Brand[] }>('/brand');
+    },
+    async getById(id: string) {
+      return request<{ message: string; data: Brand }>(`/brand/${id}`);
+    },
+    async create(brandName: string, description?: string) {
+      return request<{ message: string; data: Brand }>('/brand', {
+        method: 'POST',
+        body: JSON.stringify({ brandName, description }),
+      });
+    },
+    async update(id: string, brandName: string, description?: string) {
+      return request<{ message: string; data: Brand }>(`/brand/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ brandName, description }),
+      });
+    },
+    async delete(id: string) {
+      return request<{ message: string }>(`/brand/${id}`, {
+        method: 'DELETE',
+      });
+    },
+  },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 9. Testimonials (/api/testimonials)
+  // ═══════════════════════════════════════════════════════════════════════════
+  testimonials: {
+    async getAccepted() {
+      return request<{ message: string; data: Testimonial[] }>('/testimonials');
+    },
+    async getAll() {
+      return request<{ message: string; data: Testimonial[] }>('/testimonials/all');
+    },
+    async create(message: string, rating: number) {
+      return request<{ message: string; data: Testimonial }>('/testimonials', {
+        method: 'POST',
+        body: JSON.stringify({ message, rating }),
+      });
+    },
+    async accept(id: string) {
+      return request<{ message: string; data: Testimonial }>(`/testimonials/${id}/accept`, {
+        method: 'PUT',
+      });
+    },
+  },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 10. Wishlist (/api/wishlist)
+  // ═══════════════════════════════════════════════════════════════════════════
+  wishlist: {
+    async get() {
+      return request<Wishlist>('/wishlist');
+    },
+    async add(productId: string) {
+      return request<{ message: string; wishlist: Wishlist }>(`/wishlist/${productId}`, {
+        method: 'POST',
+      });
+    },
+    async remove(productId: string) {
+      return request<{ message: string; wishlist: Wishlist }>(`/wishlist/${productId}`, {
+        method: 'DELETE',
+      });
+    },
+  },
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 11. Dashboard (/api/dashboard)
+  // ═══════════════════════════════════════════════════════════════════════════
+  dashboard: {
+    async getStats() {
+      return request<{
+        message: string;
+        stats: {
+          totalRevenue: number;
+          totalOrders: number;
+          totalProducts: number;
+          totalUsers: number;
+          recentOrders: any[];
+          popularProducts: any[];
+        }
+      }>('/dashboard');
     },
   },
 };
