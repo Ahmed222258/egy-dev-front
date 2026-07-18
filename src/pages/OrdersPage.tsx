@@ -41,7 +41,6 @@ const PAYMENT_STATUS: Record<string, { label: string; color: string }> = {
   pending:              { label: 'Awaiting Payment',  color: 'text-yellow-400'  },
   failed:               { label: 'Payment Failed',    color: 'text-accent'      },
   no_payment_initiated: { label: 'Not Initiated',     color: 'text-text-dim'    },
-  awaiting_verification:{ label: 'Awaiting Manual Verification', color: 'text-sky-400' },
   cash_on_delivery:     { label: 'Cash on Delivery',  color: 'text-text-secondary' },
 };
 
@@ -287,7 +286,7 @@ const OrderCard: React.FC<OrderCardProps> = ({ order, highlight, highlightStatus
                 <div className="flex flex-col divide-y divide-border/40">
                   {order.items.map((item, i) => {
                     const img = item.product?.images?.[0];
-                    const imgUrl = img && (img.startsWith('http') || img.startsWith('/')) ? img : img ? `/img/${img}` : null;
+                    const imgUrl = img && (img.startsWith('http') || img.startsWith('/')) ? img : img ? `https://egydev-api.egydev.workers.dev/img/${img}` : null;
                     const itemPrice = (item as any).price ?? item.product?.price;
                     return (
                       <div key={i} className="flex items-start gap-4 py-4">

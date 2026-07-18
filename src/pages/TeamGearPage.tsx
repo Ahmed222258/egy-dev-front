@@ -36,7 +36,7 @@ const TeamGearPage: React.FC = () => {
         id: t._id,
         name: t.teamName,
         sponsor: t.sport || '',
-        logo: t.logo ? `/img/${t.logo}` : 'https://placehold.co/200x200?text=Logo'
+        logo: t.logo ? `https://egydev-api.egydev.workers.dev/img/${t.logo}` : 'https://placehold.co/200x200?text=Logo'
       }));
       setDbTeams(mapped);
     }).catch(err => console.error('Failed to load teams', err));
@@ -80,7 +80,7 @@ const TeamGearPage: React.FC = () => {
         return;
       }
       const img = p.images[0];
-      const imgUrl = img && (img.startsWith('http') || img.startsWith('/')) ? img : img ? `/img/${img}` : '';
+      const imgUrl = img && (img.startsWith('http') || img.startsWith('/')) ? img : img ? `https://egydev-api.egydev.workers.dev/img/${img}` : '';
       addItem({ id: p._id, productId: p._id, name: p.productName, price: `$${p.price.toFixed(2)}`, image: imgUrl, quantity: 1 });
     }
   };
@@ -158,7 +158,7 @@ const TeamGearPage: React.FC = () => {
                       name={p.productName}
                       price={`$${p.price.toFixed(2)}`}
                       originalPrice={p.originalPrice ? `$${p.originalPrice.toFixed(2)}` : undefined}
-                      image={(() => { const img = p.images[0]; return img && (img.startsWith('http') || img.startsWith('/')) ? img : img ? `/img/${img}` : ''; })()}
+                      image={(() => { const img = p.images[0]; return img && (img.startsWith('http') || img.startsWith('/')) ? img : img ? `https://egydev-api.egydev.workers.dev/img/${img}` : ''; })()}
                       description={p.description}
                       colors={p.variants.map(v => v.color)}
                       badge={p.isOnSale ? 'Sale' : undefined}

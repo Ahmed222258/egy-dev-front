@@ -31,8 +31,30 @@ const ProductDetailPage: React.FC = () => {
           api.product.getById(productId),
           api.product.getRelated(productId),
         ]);
-        setProduct(prodRes.data);
+        const prod = prodRes.data;
+        setProduct(prod);
         setRelated(relRes.data.slice(0, 3));
+
+        // Auto-select initial color and size dynamically based on backend variants
+        if (prod.variants && prod.variants.length > 0) {
+          const availableColors = [...new Set(prod.variants.map(v => v.color).filter(Boolean))];
+          setSelectedColorIndex(0);
+
+          const currentColor = availableColors[0];
+          const variantsForColor = prod.variants.filter(v => v.color === currentColor);
+
+          const sizesToShow = variantsForColor.length > 0
+            ? [...new Set(variantsForColor.map(v => v.size).filter(Boolean))]
+            : [...new Set(prod.variants.map(v => v.size).filter(Boolean))];
+
+          // Prefer first in-stock size, fallback to first size
+          const firstInStockVariant = variantsForColor.find(v => v.stock > 0) || prod.variants.find(v => v.stock > 0);
+          if (firstInStockVariant) {
+            setSelectedSize(firstInStockVariant.size);
+          } else if (sizesToShow.length > 0) {
+            setSelectedSize(sizesToShow[0]);
+          }
+        }
       } catch (e) {
         console.error(e);
       } finally {
@@ -45,7 +67,7 @@ const ProductDetailPage: React.FC = () => {
   const handleAddToCart = () => {
     if (!product) return;
     const img = product.images[0];
-    const imgUrl = img && (img.startsWith('http') || img.startsWith('/')) ? img : img ? `/img/${img}` : '';
+    const imgUrl = img && (img.startsWith('http') || img.startsWith('/')) ? img : img ? `https://egydev-api.egydev.workers.dev/img/${img}` : '';
     const availableColors = product.variants ? [...new Set(product.variants.map(v => v.color).filter(Boolean))] : [];
     const selectedVariantColor = availableColors[selectedColorIndex];
     const variant = product.variants?.find(v => v.color === selectedVariantColor && v.size === selectedSize);
@@ -91,7 +113,7 @@ const ProductDetailPage: React.FC = () => {
                 {/* Gallery */}
                 <ProductImageGallery
                   images={product.images.map(img =>
-                    img && (img.startsWith('http') || img.startsWith('/')) ? img : `/img/${img}`
+                    img && (img.startsWith('http') || img.startsWith('/')) ? img : `https://egydev-api.egydev.workers.dev/img/${img}`
                   )}
                   badge="Pro Spec"
                   altPrefix={product.productName}
@@ -328,7 +350,7 @@ const ProductDetailPage: React.FC = () => {
                         name={p.productName}
                         price={`$${p.price.toFixed(2)}`}
                         originalPrice={p.originalPrice ? `$${p.originalPrice.toFixed(2)}` : undefined}
-                        image={(() => { const img = p.images[0]; return img && (img.startsWith('http') || img.startsWith('/')) ? img : img ? `/img/${img}` : ''; })()}
+                        image={(() => { const img = p.images[0]; return img && (img.startsWith('http') || img.startsWith('/')) ? img : img ? `https://egydev-api.egydev.workers.dev/img/${img}` : ''; })()}
                         description={p.description}
                         colors={p.variants.map(v => v.color)}
                         badge={p.isOnSale ? 'Sale' : undefined}
@@ -340,7 +362,7 @@ const ProductDetailPage: React.FC = () => {
                             productId: p._id,
                             name: p.productName,
                             price: `$${p.price.toFixed(2)}`,
-                            image: (() => { const img = p.images[0]; return img && (img.startsWith('http') || img.startsWith('/')) ? img : img ? `/img/${img}` : ''; })(),
+                            image: (() => { const img = p.images[0]; return img && (img.startsWith('http') || img.startsWith('/')) ? img : img ? `https://egydev-api.egydev.workers.dev/img/${img}` : ''; })(),
                             quantity: 1,
                           });
                         }}

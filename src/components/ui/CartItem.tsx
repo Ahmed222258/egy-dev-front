@@ -36,7 +36,7 @@ const CartItem: React.FC<CartItemData> = ({
     {/* Image */}
     <img
       className="w-20 h-20 object-cover rounded-sm shrink-0 bg-surface-2"
-      src={image && (image.startsWith('http') || image.startsWith('/')) ? image : image ? `/img/${image}` : ''}
+      src={image && (image.startsWith('http') || image.startsWith('/')) ? image : image ? `https://egydev-api.egydev.workers.dev/img/${image}` : ''}
       alt={name}
     />
 
